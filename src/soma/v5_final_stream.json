@@ -1,0 +1,210 @@
+{
+  "seed": 20261130,
+  "holdout_per_source": 12,
+  "sources": [
+    {
+      "name": "gsm",
+      "from_step": 1,
+      "path": "banks/gsm.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "gsm_contrast",
+      "from_step": 1,
+      "path": "banks/gsm_contrast.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "math",
+      "from_step": 1,
+      "path": "banks/math.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "math_contrast",
+      "from_step": 1,
+      "path": "banks/math_contrast.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "stem_nemotron_cot",
+      "from_step": 1,
+      "path": "banks/stem_nemotron_cot.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "orca",
+      "from_step": 1,
+      "path": "banks/orca.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "logic_procedural",
+      "from_step": 1,
+      "path": "banks/logic_procedural.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "mmlu",
+      "from_step": 1,
+      "path": "banks/mmlu.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "arc",
+      "from_step": 1,
+      "path": "banks/arc.jsonl",
+      "take": 2000,
+      "format": "omni"
+    },
+    {
+      "name": "obqa",
+      "from_step": 1,
+      "path": "banks/obqa.jsonl",
+      "take": 1100,
+      "format": "omni"
+    },
+    {
+      "name": "qasc",
+      "from_step": 1,
+      "path": "banks/qasc.jsonl",
+      "take": 900,
+      "format": "omni"
+    },
+    {
+      "name": "sciq",
+      "from_step": 1,
+      "path": "banks/sciq.jsonl",
+      "take": 3500,
+      "format": "omni"
+    },
+    {
+      "name": "stem_medmcqa",
+      "from_step": 1,
+      "path": "banks/stem_medmcqa.jsonl",
+      "take": 1700,
+      "format": "omni"
+    },
+    {
+      "name": "hella",
+      "from_step": 1,
+      "path": "banks/hella.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "wino",
+      "from_step": 1,
+      "path": "banks/wino.jsonl",
+      "take": 2800,
+      "format": "omni"
+    },
+    {
+      "name": "boolq",
+      "from_step": 1,
+      "path": "banks/boolq.jsonl",
+      "take": 2800,
+      "format": "omni"
+    },
+    {
+      "name": "race",
+      "from_step": 1,
+      "path": "banks/race.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "code_opencode",
+      "from_step": 1,
+      "path": "banks/code_opencode.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "tools_apigen_json",
+      "from_step": 1,
+      "path": "banks/tools_apigen_json.jsonl",
+      "take": 3000,
+      "format": "omni"
+    },
+    {
+      "name": "tools_glaive",
+      "from_step": 1,
+      "path": "banks/tools_glaive.jsonl",
+      "take": 3000,
+      "format": "omni"
+    },
+    {
+      "name": "wiki",
+      "from_step": 1,
+      "path": "banks/wiki.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "route_english",
+      "from_step": 1,
+      "path": "banks/route_english.jsonl",
+      "take": 3500,
+      "format": "omni"
+    },
+    {
+      "name": "rewrite",
+      "from_step": 1,
+      "path": "banks/rewrite.jsonl",
+      "take": 3500,
+      "format": "omni"
+    },
+    {
+      "name": "summarize",
+      "from_step": 1,
+      "path": "banks/summarize.jsonl",
+      "take": 3500,
+      "format": "omni"
+    },
+    {
+      "name": "magpie",
+      "from_step": 1,
+      "path": "banks/magpie.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "tuluif",
+      "from_step": 1,
+      "path": "banks/tuluif.jsonl",
+      "take": 3500,
+      "format": "omni"
+    },
+    {
+      "name": "ultrachat",
+      "from_step": 1,
+      "path": "banks/ultrachat.jsonl",
+      "take": 4000,
+      "format": "omni"
+    },
+    {
+      "name": "oasst",
+      "from_step": 1,
+      "path": "banks/oasst.jsonl",
+      "take": 900,
+      "format": "omni"
+    },
+    {
+      "name": "constraints",
+      "from_step": 1,
+      "path": "banks/constraints.jsonl",
+      "take": 3500,
+      "format": "omni"
+    }
+  ],
+  "limit": 384
+}

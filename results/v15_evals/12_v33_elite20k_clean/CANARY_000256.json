@@ -1,0 +1,30 @@
+{
+  "event": "canary",
+  "step": 256,
+  "passed": true,
+  "reasons": [],
+  "boolq_pred_yes_rate": 0.76172,
+  "boolq_yes_rate_delta": 0.009769999999999945,
+  "boolq_acc_delta": -0.009759999999999991,
+  "wt_ppl": 12.2996,
+  "wt_ppl_delta": -0.001100000000000989,
+  "mmlu_delta": 0.023139999999999994,
+  "lambada_delta": 0.007819999999999938,
+  "arc_easy_delta": -0.00782000000000005,
+  "mean_skill_delta": 0.007713333333333294,
+  "base_kl": 0.004914439097046853,
+  "kl_max": 0.03,
+  "cont_kl": 0.001801569898264669,
+  "decision_kl": 0.003490644116446243,
+  "kl_p95": 0.005816573975607748,
+  "kl_max_pos": 0.09828878194093704,
+  "elapsed_s": 7.62,
+  "slice_metrics": {
+    "boolq_acc": 0.67969,
+    "boolq_pred_yes_rate": 0.76172,
+    "mmlu_acc": 0.42705,
+    "lambada_acc": 0.56055,
+    "arc_easy_acc_norm": 0.64062,
+    "wt_ppl": 12.2996
+  }
+}

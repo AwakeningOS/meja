@@ -1,0 +1,278 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=0.86in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,bm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{hyperref}
+
+\definecolor{linknavy}{HTML}{1B4F72}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linknavy,
+  citecolor=linknavy,
+  urlcolor=linknavy,
+  pdftitle={Metameric Jacobian Co-Evolution: Non-Destructive Long-Horizon Forward-Only Post-Training of Large Language Models via Tiny Decentralized Ganglia},
+  pdfauthor={Yusuke Maeda}
+}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.40em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{1.6em}
+
+\title{\textbf{Metameric Jacobian Co-Evolution: Non-Destructive Long-Horizon Forward-Only Post-Training of Large Language Models via Tiny Decentralized Ganglia}}
+
+\author{
+  \textbf{Yusuke Maeda} \\
+  AwakeningOS \\
+  \texttt{https://github.com/AwakeningOS/meja}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Standard post-training of large language models (LLMs) relies on error backpropagation through supervised fine-tuning (SFT) and reinforcement learning (RL). Backpropagation stores full-network activations and computation graphs---precluding weight learning inside inference-only runtimes---and frequently imposes a severe \emph{alignment tax} that degrades pretrained next-token calibration and long-context completion fluency. Existing backpropagation-free alternatives, including zeroth-order perturbation methods and online Jacobian estimation, avoid \texttt{.backward()} but encounter a short-horizon stability wall around a few thousand updates: under hand-tuned global schedules, updates succumb to input-anisotropy bias drift, gradual base-distribution degradation, or multi-epoch regression.
+
+We introduce \textbf{Metameric Jacobian Adaptation (MeJA)}, a backpropagation-free and forward-autodiff-free post-training framework that updates all internal linear projections of a pretrained causal LLM over tens of thousands of steps using standard inference-mode forward passes alone. Rather than locking layers by hand or decaying a global learning rate on a fixed schedule, MeJA equips every internal linear projection with an identical, weight-shared recurrent controller (\texttt{CentipedeGanglion}) comprising just \textbf{440 parameters ($\approx$1.8~KB in FP32)}. Co-evolved online in state-consistent 8-step chunks alongside a hybrid Jacobian descent engine---which fuses the residual identity path, 48 online-learned residual-anchor Jacobian surrogates, and exact closed-form intra-block transpose-Jacobian pullbacks---each segment regulates its own update amplitude from local proprioception, neighbor-segment coupling, validation gain, and KL pain feedback. Long-horizon stability is secured by two structural mechanisms: (1) \textbf{all-wave input-mean orthogonalization} ($V_w \hat{\mu}_x = 0$), removing unconditional bias drift caused by hidden-state anisotropy, and (2) \textbf{two-tier KL homeostasis}, permanently locking multi-domain continuation tokens to the Step-0 base model while tracking decision-boundary tokens through a rolling proximal window.
+
+Evaluated on \texttt{MiniCPM5-1B-Base} (168 controlled projections) across 13-gram-decontaminated, near-single-pass 29-source streams and a unified 11-benchmark suite, MeJA preserves WikiText-103 perplexity near the pretrained base (\texttt{14.17--14.31} vs.\ \texttt{14.02} Base and \texttt{24.08} official backpropagation \texttt{Instruct}) while lifting the 10-task macro-average from \texttt{52.65\%} to \textbf{53.90\%} (\texttt{52.99\% $\rightarrow$ 54.11\%} raw) with the minimal 440-parameter controller at 12,000 steps---outperforming both official \texttt{Instruct} (\texttt{52.22\%}) and parent FJPT (\texttt{52.54\%}) within \texttt{12.55~GB} peak reserved VRAM on a single 24~GB consumer GPU---reaching \textbf{52.57\%} on the external 7-task suite (\texttt{Ext7}) with a 1,971-parameter multi-clutch variant, and sustaining \textbf{collapse-free scaling through 20,000 continuous steps} (\texttt{ARC-Easy = 70.16\%}, $+3.70$~pt; \texttt{LAMBADA = 59.42\%}, $+4.09$~pt). Controlled ablations across 13 experimental series (81 full evaluations) characterize early failure modes, reveal why 440 parameters form an evolutionary signal-to-noise sweet spot under small populations, and pinpoint the structural boundary of response-position pullback on passage reading comprehension (\texttt{BoolQ}) and multi-choice symbol binding (\texttt{MMLU}).
+\end{abstract}
+
+\section{Introduction}
+
+Post-training adapts pretrained causal language models to downstream reasoning, knowledge, and instruction-following tasks, yet current paradigms face two persistent structural limitations. First, backpropagation-based SFT and RL require storing intermediate activations across all layers and traversing a reverse computation graph. Even parameter-efficient adapters such as LoRA~\cite{hu2022lora} and low-rank gradient projections such as GaLore~\cite{zhao2024galore} still backpropagate gradients through the frozen backbone, demanding substantially higher memory than inference and preventing models from adapting directly inside inference-only serving runtimes. Moreover, aggressive first-order optimization on narrow post-training distributions routinely triggers an \emph{alignment tax}~\cite{ouyang2022instructgpt,kirk2024rlhf}, eroding the broad predictive calibration and natural continuation capabilities acquired during pretraining. Under our unified 11-benchmark evaluation on \texttt{MiniCPM5-1B}, the official backpropagation-trained \texttt{MiniCPM5-1B-Instruct} checkpoint raises MMLU (\texttt{39.15\% $\rightarrow$ 53.17\%}) and GSM8K (\texttt{30.50\% $\rightarrow$ 43.00\%}), but suffers severe degradation in WikiText-103 perplexity (\texttt{14.02 $\rightarrow$ 24.08}), LAMBADA completion accuracy (\texttt{55.33\% $\rightarrow$ 36.95\%}, $-18.38$~pt), and HellaSwag commonsense completion (\texttt{56.86\% $\rightarrow$ 48.77\%}, $-8.09$~pt), leaving its overall 10-task macro-average (\texttt{52.22\%}) \emph{below} the untouched pretrained base (\texttt{52.65\%}; Figure~\ref{fig:pareto}). Once deployed, its weights remain static and unable to accumulate new competence without destructive retraining.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_pareto_non_destructive.pdf}
+  \caption{\textbf{Capability--fluency Pareto frontier and per-task delta profile.} \emph{Left}: Official backpropagation \texttt{Instruct} incurs a $+10.06$ WikiText-103 perplexity penalty and falls below Base on \texttt{Avg10}, whereas MeJA improves \texttt{Avg10} to $53.90\%$ while holding perplexity at $14.17$--$14.31$ with zero \texttt{.backward()} calls. \emph{Right}: Per-task accuracy changes relative to \texttt{MiniCPM5-1B-Base}.}
+  \label{fig:pareto}
+\end{figure}
+
+Second, existing backpropagation-free learning methods hit a \textbf{long-horizon scaling wall} after a few thousand steps. Classical and subspace zeroth-order (ZO) optimizers---founded on simultaneous perturbation and random gradient-free theory~\cite{spall1992spsa,nesterov2017zo} and scaled to LLMs in MeZO~\cite{malladi2023mezo}, LOZO~\cite{chen2025lozo}, SubZero~\cite{yu2025subzero}, LOZO+~\cite{fang2026lozoplus}, and AGZO~\cite{lin2026agzo}---estimate directional derivatives solely from scalar loss differences, discarding the exact vector-valued output-head error available at the vocabulary projection and maintaining no persistent inter-layer credit-assignment state. Local-loss forward algorithms~\cite{hinton2022ff} similarly lack a global output-aligned credit pathway across pretrained Transformer layers. In prior work, \textbf{Decentralized Weight Control (DWC-v2.1)}~\cite{maeda2026dwc} introduced exact layer-local closed-form transpose-Jacobian pullbacks governed by a 757-parameter shared policy with zero-shot cross-architecture transfer, but operated purely as a transient test-time reflex whose weight perturbations were discarded after every query. Conversely, \textbf{Forward-Only Jacobian Post-Training (FJPT)}~\cite{maeda2026fjpt} achieved permanent, adapter-free weight consolidation by maintaining online low-rank Jacobian surrogates from antithetic forward probes. Yet because FJPT regulated all 168 internal matrices with a hand-designed global schedule and uniform trust-region heuristic, runs beyond 2,000--3,000 steps suffered unconditional logit-bias runaway (\texttt{BoolQ} Yes-prediction rate drifting from $0.718$ to $0.898$), gradual perplexity erosion ($14.02 \rightarrow 14.88$), and reasoning regression (\texttt{GSM8K} dropping from $31.00\%$ to $24.50\%$).
+
+Why do fixed-schedule forward-only methods stall or degrade within a few thousand steps? As host weights evolve and task batches shift between multi-step chain-of-thought reasoning, factual selection, and open-ended prose, external rules specifying which layers to freeze or how rapidly to decay a global step size face an inescapable dilemma: overly permissive gains corrupt core representations, whereas overly strict global trust regions freeze learning prematurely. Multi-legged locomotion robotics offers a constructive control principle: rather than hard-coding joint trajectories from a central planner, a centipede unlocks every joint and places an identical, lightweight neural ganglion at each body segment to modulate local torque from proprioceptive load, neighboring segments, forward reward, and pain feedback.
+
+Motivated by this principle, we fuse FJPT's persistent online Jacobian metabolism with DWC's decentralized segmental control into a single closed-loop co-evolving system: \textbf{Metameric Jacobian Adaptation (MeJA)}. Our main contributions are fourfold:
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.2em,topsep=0.2em]
+  \item \textbf{Hybrid Local-Global Jacobian Pullback and State-Consistent Chunk Co-Evolution}: We construct a rank-16 physical descent wave combining the exact residual identity path and 48 online-learned residual-anchor Jacobian surrogates with exact closed-form intra-block transpose-Jacobian pullbacks through GQA+RoPE attention and SwiGLU MLPs across all 168 internal projections. We co-evolve this substrate in state-consistent 8-step chunks with a \textbf{440-parameter ($\approx$1.8~KB)} recurrent \texttt{CentipedeGanglion}, replaying 16--24 on-policy candidate trajectories via a single fused \texttt{addmm} per matrix (\texttt{FusedFactorBank}).
+  \item \textbf{All-Wave Input-Mean Orthogonalization and Two-Tier KL Homeostasis}: Diagnosing the exact failure modes of prior forward-only runs, we enforce (a) strict right-factor orthogonalization ($V_w \hat{\mu}_x = 0$) across all exploration and descent waves to eliminate hidden-state anisotropy bias drift, and (b) two-tier KL homeostasis that permanently locks 96 multi-domain continuation tokens (16 passages across STEM, arithmetic CoT, Python code, and general prose) to Step~0 (\texttt{outer\_kl\_max = 0.040}) while advancing up to 96 decision-boundary tokens via a rolling proximal window (\texttt{dec\_anchor\_ema = 0.035}), breaking the 3,000-step KL freeze wall without cosine learning-rate cooldown.
+  \item \textbf{Sustained, Collapse-Free 12,000-to-20,000-Step Scaling Surpassing Official Instruct}: On 13-gram-decontaminated, near-single-pass 29-bank streams (\texttt{OMNI\_ELITE\_12K}, mean $0.96$ epochs; and \texttt{OMNI\_ELITE\_20K}, mean $1.01$ epochs), MeJA keeps WikiText-103 perplexity at $14.17$--$14.31$ with zero \texttt{.backward()} calls within $12.55$~GB peak reserved VRAM while achieving \texttt{Avg10 = 53.90\%} at 12,000 steps ($+1.68$~pt above official \texttt{Instruct} $52.22\%$), \texttt{Ext7 = 52.57\%} with \texttt{TriClutchGanglion} ($1{,}971\text{p}$), and \textbf{sustained, collapse-free scaling through 20,000 continuous steps} (\texttt{ARC-Easy = 70.16\%}, \texttt{LAMBADA = 59.42\%}, \texttt{OBQA = 35.00\%}).
+  \item \textbf{Transparent Negative Results and Mathematical Boundary Analysis}: We disclose every negative result encountered during development---asynchronous and day-night coupling collapse, $4\times 4$ Fisher-Gram quadratic-programming overfitting, multi-clutch shortcut hacking and evolutionary SNR trade-offs, small-bank multi-epoch regression, and a \texttt{BOS=1} tokenization pitfall---and prove why response-boundary pullback ($t \ge c - 1$) structurally caps gains on passage reading comprehension (\texttt{BoolQ}) and 4-way symbol binding (\texttt{MMLU}).
+\end{enumerate}
+
+\section{Related Work and Preliminary Failure Diagnosis}
+
+\subsection{Positioning Among Backpropagation-Free Paradigms}
+
+Table~\ref{tab:related} contrasts MeJA against representative backpropagation-free optimization and control frameworks. Zeroth-order (ZO) optimizers~\cite{spall1992spsa,nesterov2017zo,malladi2023mezo,chen2025lozo,yu2025subzero,fang2026lozoplus,lin2026agzo} treat network evaluation as a scalar black box and retain no persistent inter-layer Jacobian surrogate across steps. Local-loss forward methods~\cite{hinton2022ff}, feedback-alignment rules~\cite{lillicrap2016fa,nokland2016dfa}, and GrAPE~\cite{caillon2026grape} replace global reverse graphs with local goodness or feedback projections, with GrAPE relying on forward-mode automatic differentiation (JVPs) and periodic backpropagation anchors. DWC-v2.1~\cite{maeda2026dwc} introduced exact intra-block closed-form pullbacks and a shared segmental controller, but discarded all weight changes after each query. Parent FJPT~\cite{maeda2026fjpt} consolidated permanent updates without adapters, yet lacked closed-form pullbacks into inner non-linear projections (\texttt{q/k/v/gate/up}) and stalled around 3,000 steps under fixed global schedules. MeJA unifies persistent online residual-anchor surrogates with exact intra-block pullbacks, state-consistent segmental co-evolution, and two-tier KL homeostasis using plain inference forwards alone.
+
+\begin{table}[t]
+  \centering
+  \caption{Comparison of backpropagation-free optimization and control paradigms for LLMs.}
+  \label{tab:related}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lccccl}
+    \toprule
+    \textbf{Framework} & \textbf{Fwd JVP} & \textbf{Backprop} & \textbf{Persistent $B_m$ + Intra-Block VJP} & \textbf{Segmental Control} & \textbf{Permanent Weight Horizon} \\
+    \midrule
+    MeZO / LOZO / AGZO~\cite{malladi2023mezo,chen2025lozo,lin2026agzo} & No & No & Neither (scalar ZO / input subspace) & No & Permanent (fixed schedule) \\
+    GrAPE~\cite{caillon2026grape} & Yes & Periodic & Persistent $B_m$ only & No & Pretraining (hybrid with BP) \\
+    DWC-v2.1~\cite{maeda2026dwc} & No & No & Intra-block VJP only (no $B_m$) & Yes (757p policy) & None (transient 6--20-step reflex) \\
+    FJPT~\cite{maeda2026fjpt} & No & No & Persistent $B_m$ only (no inner VJP) & No (fixed decay) & Permanent (stalls/degrades $\sim$3k steps) \\
+    \textbf{MeJA (Ours)} & \textbf{No} & \textbf{No} & \textbf{Unified ($I_d + B_\ell$ $\times$ intra-block VJP)} & \textbf{Yes (440p--2,009p co-ev)} & \textbf{Permanent (collapse-free to 20,000 steps)} \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\subsection{Three Failure Modes Blocking Long-Horizon Forward-Only Learning}
+
+MeJA's architecture emerged directly from diagnosing three concrete failures in early prototypes (\texttt{results/v15\_evals/01}--\texttt{03}):
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.2em,topsep=0.2em]
+  \item \textbf{State-Inconsistent Coupling Collapse (\texttt{Proto-A} and \texttt{Proto-C})}: Naively layering a segmental gate onto online Jacobian updates without rollbacks (\texttt{Proto-A}), or alternating daytime weight updates under a frozen controller with nighttime offline controller evolution (\texttt{Proto-C}), degraded MMLU within 1,000 steps from $39.15\%$ (Base) to $36.16\%$ (\texttt{Proto-A}) and $34.60\%$ (\texttt{Proto-C}), while GSM8K dropped to $22.50\%$ (Figure~\ref{fig:ablations}a). Because host weights mutate every step, evolutionary credit assignment becomes off-policy unless every candidate controller is evaluated from the \textbf{exact shared chunk-start master weights and internal state}.
+  \item \textbf{Hidden-State Anisotropy Cone and Constant-Bias Runaway}: Transformer hidden states $x_m \in \mathbb{R}^{d_{\text{in},m}}$ exhibit a strong shared mean direction $\mu_x = \mathbb{E}[x_m] \neq 0$. Whenever a low-rank update $\Delta W_m = U_m V_m \in \mathbb{R}^{d_{\text{out},m}\times d_{\text{in},m}}$ retains $V_m \hat{\mu}_x \neq 0$, the product $\Delta W_m x_m = U_m(V_m \mu_x) + U_m V_m(x_m - \mu_x)$ injects an input-independent constant vector $U_m(V_m \mu_x)$ on every pass, skewing binary and multiple-choice priors (driving FJPT's \texttt{BoolQ} Yes-rate to $0.898$ at Step 3,000).
+  \item \textbf{The Static Step-0 KL Freeze Wall (\texttt{v2.7})}: Enforcing a single hard forward-KL ceiling relative to Step~0 across all anchor tokens (\texttt{v2.7}) protected WikiText-103 perplexity ($14.08$), but legitimate reasoning improvements on decision tokens exhausted the Step-0 KL budget by Steps 2,000--3,000, spiking the KL penalty and reversing MMLU gains ($40.61\%\text{ @1k} \rightarrow 39.99\%\text{ @2k} \rightarrow 38.83\%\text{ @3k}$).
+\end{enumerate}
+
+\section{Method: Metameric Jacobian Adaptation (MeJA)}
+
+\subsection{Controlled Topology and Analytical Output-Head Error}
+
+Given a pretrained causal language model $f_\theta$ in BFloat16 inference mode (\texttt{eval()}, \texttt{requires\_grad=\allowbreak False}) with hidden dimension $d$ and $L$ decoder layers, we freeze embeddings, RMSNorms, and the output head $W_{\text{head}} \in \mathbb{R}^{V \times d}$, and unlock all $M$ internal linear projections $\{W_m \in \mathbb{R}^{d_{\text{out},m} \times d_{\text{in},m}}\}_{m=1}^M$ without manual layer locking (\texttt{MiniCPM5-1B-Base}: $L=24 \times 7$ roles $\{q, k, v, o,\allowbreak \text{gate},\allowbreak \text{up},\allowbreak \text{down}\} = 168$ matrices, $0.68\text{B}$ of $1.08\text{B}$ parameters). Each matrix tracks its initial entry-RMS scale $s_m = \max(\|W_m^{(0)}\|_F / \sqrt{d_{\text{out},m}d_{\text{in},m}}, 10^{-8})$ and an FP32 master buffer $W_m^{\text{master}}$. We partition the $M$ projections into \textbf{48 residual anchors} $\mathcal{M}_{\text{anc}}$ (\texttt{o\_proj}, \texttt{down\_proj}) and \textbf{120 inner projections} $\mathcal{M}_{\text{in}}$ (\texttt{q\_proj}, \texttt{k\_proj}, \texttt{v\_proj}, \texttt{gate\_proj}, \texttt{up\_proj}).
+
+At step $t$, a deterministic 29-source 1:1 round-robin stream draws $2B = 24$ examples and splits them into disjoint \textbf{propose} $\mathcal{B}_{\text{prop}}$ ($B=12$) and \textbf{verify} $\mathcal{B}_{\text{ver}}$ ($B=12$) batches with zero example-ID or prompt-prefix hash overlap. At each response position $r \ge c - 1$ (prompt-response boundary $c$), post-RMSNorm state $h_r \in \mathbb{R}^d$ and token distribution $p_r = \operatorname{softmax}(h_r W_{\text{head}}^\top)$ yield the exact output-head error $e_r = (p_r - \mathbf{1}_{y_r}) W_{\text{head}} \in \mathbb{R}^d$ and per-example NLL-normalized error $e_r^{\text{rel}} = e_r / \max(\mathrm{NLL}_{\text{resp}}(b(r)), 0.5)$ with zero interior backpropagation.
+
+\subsection{Hybrid Four-Wave Synthesis and All-Wave Input-Mean Orthogonalization}
+
+From one forward pass on $\mathcal{B}_{\text{prop}}$, MeJA synthesizes four candidate waves per matrix:
+
+\textbf{Waves 0--2 (Orthogonal Rank-1 Probes).} An online subspace filter (\texttt{KnobFilter}) combines activation contrast, momentum, and spherical Gaussian exploration to emit three rank-1 directions $(a_{w,m}, b_{w,m})$ ($w \in \{0,1,2\}$), QR-orthonormalized in FP32 across sibling projections sharing the same input and across the three output rows per matrix. Antithetic probes on $\mathcal{B}_{\text{ver}}$ update each residual anchor's online Jacobian surrogate $B_a \in \mathbb{R}^{d \times K}$ ($a \in \mathcal{M}_{\text{anc}}, K=128$) via regularized FP64 Cholesky regression over top-$K$ error basis $Q_{\text{top}} \in \mathbb{R}^{d \times K}$, alongside anchor confidence $\beta_a \in [0, 0.85]$ and channel gates $v \in [0, 1]^K$.
+
+\textbf{Wave 3 (Unified Rank-16 Hybrid Jacobian Pullback).} By residual linearity, the Jacobian from residual anchor $a \in \mathcal{M}_{\text{anc}}$ to final pre-norm hidden state $h^{\text{pre}}_r$ sums the exact identity skip path and the learned multi-layer path $B_a$. With exact final-RMSNorm VJP $d^{\text{direct}}_r = \operatorname{VJP}_{\text{RMSNorm}}(h^{\text{pre}}_r, \tilde{e}_r^{\text{rel}})$ and open-channel error $z_r^{\text{open}} = (\tilde{e}_r^{\text{rel}} Q_{\text{top}}) \odot v \mathbb{I}[v > 10^{-4}]$, the response cotangent at anchor $a$ is:
+\begin{equation}
+  \delta_{a, r} = w_r \Big( d^{\text{direct}}_r + \beta_a \, z_r^{\text{open}} B_a^\top \Big), \qquad w_r = \frac{1}{B \, |\mathcal{R}_{b(r)}|}.
+\end{equation}
+Anchor gradients follow directly as $\delta_a^\top X_a$. For every inner projection $m \in \mathcal{M}_{\text{in}}$, we pull $\delta_{a(\ell)}$ back one step analytically through its enclosing block's exact closed-form transpose Jacobian: (i) \textbf{SwiGLU MLP} (\texttt{gate\_proj, up\_proj}): from $\delta_{\text{mid}} = \delta_{\text{down},\ell} W_{\text{down},\ell}$, computing $\delta_{\text{up}} = \delta_{\text{mid}} \odot \operatorname{SiLU}(g_\ell)$ and $\delta_{\text{gate}} = \delta_{\text{mid}} \odot (u_\ell \odot \operatorname{SiLU}'(g_\ell))$; and (ii) \textbf{Causal GQA + RoPE Attention} (\texttt{q\_proj, k\_proj, v\_proj}): reconstructing grouped causal softmax probabilities $P_\ell$ from captured $X_{\text{attn},\ell}$ and $(\cos, \sin)$ and pulling $\delta_{\text{o},\ell} W_{\text{o},\ell}$ back through the softmax Jacobian, inverse RoPE, and optional QK-RMSNorm VJP (weighting prompt Key/Value positions by $0.25$). Batched 2-iteration randomized subspace QR compresses all gradients to rank $R=16$ factors $(U_m, V_m)$ normalized to unit entry RMS (\texttt{rank\_k}) with late-depth-tapered role leverage.
+
+\textbf{All-Wave Input-Mean Orthogonalization.} To eliminate anisotropy-driven bias drift, we compute the unit batch-mean input direction $\hat{\mu}_{x,m} = \bar{x}_m / \|\bar{x}_m\|_2$ for each shared input and project $\hat{\mu}_{x,m}$ out of the right factors of \textbf{all four waves} while centering output cotangents:
+\begin{equation}
+  V_m \leftarrow V_m - (V_m \hat{\mu}_{x,m}) \hat{\mu}_{x,m}^\top \quad \Longrightarrow \quad (\Delta W_m) \hat{\mu}_{x,m} = U_m (V_m \hat{\mu}_{x,m}) \equiv 0,
+\end{equation}
+verified offline to $\|(U_m V_m)\hat{\mu}_{x,m}\| / \|U_m V_m\| \le 3.1 \times 10^{-8}$. Antithetic verification across the 4 waves (8 batch-$B$ forwards on $\mathcal{B}_{\text{ver}}$, fused in pairs of waves via \texttt{{-}{-}wave-batch 4}) fits wave coefficients $c \in \mathbb{R}^4$ subject to non-negativity $c_3 \ge 0$ on Wave~3.
+
+\subsection{440-Parameter \texttt{CentipedeGanglion} and Chunk Co-Evolution}
+
+Every matrix $m \in \{1,\dots,M\}$ executes an identical recurrent policy \texttt{CentipedeGanglion} ($\phi$) taking a 23-dimensional input $z_m^{(t)} \in \mathbb{R}^{23}$: (i) \textbf{static topology} (8 dims: centered normalized depth $2\ell/(L-1)-1 \in [-1,1]$ plus 7-role one-hot), (ii) \textbf{local proprioception} (3 dims: parent-anchor confidence $\operatorname{clip}(\tau_{p(m)},0,1)$, $g_m^{(t-1)}-1$, and clamped inter-segment update-norm Z-score), (iii) \textbf{global broadcast} (5 dims: scaled verify gain $\operatorname{clip}(10\Delta_{\text{ver}},-2,2)$, scaled 4-wave mean trial KL $\operatorname{clip}(5\overline{\mathrm{KL}}_{\text{trial}},0,4)$, scaled Wiener SNR $\operatorname{clip}(\mathrm{SNR},0,4)/2$, Jacobian-surrogate calibration cosine alignment $\operatorname{clip}(\text{vec\_align},-1,1)$, and post-chunk KL-to-target pain ratio $\operatorname{clip}(\mathrm{KL}/\tau_{\text{KL}},0,4)$), (iv) \textbf{adjacent-segment coupling} (3 dims: $g_{m-1}^{(t-1)}-1$, $h_{m-1,0}^{(t-1)}$, $g_{m+1}^{(t-1)}-1$), and (v) \textbf{recurrent memory} $h_m^{(t-1)} \in \mathbb{R}^4$. A width-$H=7$ multiplicative bilinear-tanh gate outputs scalar gear $g_m^{(t)} \in (0, 1.5)$ and next memory $h_m^{(t)} \in \mathbb{R}^4$:
+\begin{equation}
+  p_m^{(t)} = \tanh(W_u z_m^{(t)} + b_u) \odot \tanh(W_v z_m^{(t)} + b_v) \in \mathbb{R}^7, \quad
+  h_m^{(t)} = \tanh(W_{\text{mem}} z_m^{(t)} + b_{\text{mem}}) \in \mathbb{R}^4,
+\end{equation}
+\begin{equation}
+  g_m^{(t)} = 1.5 \, \sigma\!\big(w_{\text{head}}^\top p_m^{(t)} + b_{\text{head}} + \ln 2\big) \in (0, 1.5),
+\end{equation}
+totaling $168 + 168 + 96 + 8 = \mathbf{440}$ \textbf{parameters (1,760 bytes in FP32)} with exact identity initialization $g_m^{(0)} = 1.0$. Probe calibration uses unit physical waves ($1.0$), applying $g_m^{(t)}$ only at commitment and candidate replay.
+
+\textbf{Single-\texttt{addmm} On-Policy Replay (\texttt{FusedFactorBank}).} Over $T_{\text{chunk}} = 8$ steps, one parent rollout records unscaled step factors $(L_{t,m}, R_{t,m})$. For any candidate $\phi' = \phi \pm \sigma_{\text{ES}}\epsilon_p$ ($P=8$ pairs = 16 candidates), the terminal linear superposition from chunk-start $W_m^{\text{start}}$ \emph{under the cached parent step factors} reduces to \textbf{one fused \texttt{addmm} per matrix}:
+\begin{equation}
+  W_m^{\text{end}}(\phi') = W_m^{\text{start}} + \big[ g_m^{(1)}(\phi') L_{1,m}, \dots, g_m^{(8)}(\phi') L_{8,m} \big] \begin{bmatrix} R_{1,m}^\top & \dots & R_{8,m}^\top \end{bmatrix}^\top.
+\end{equation}
+Because per-step proximal steps stay inside a tight trust region ($\sigma_{\text{ES}}=0.08$, $\mathrm{KL} \le 0.030$), this first-order factor replay matches full nonlinear 8-step SOMA re-rollout (\texttt{strict\_rerollout=True}) within $|\Delta\mathrm{NLL}| < 10^{-5}$ ($5.5 \times 10^{-7}$ in offline parity tests) while avoiding $80$ extra batch-$B$ forward equivalents per candidate. Candidates are scored in one length-bucketed pass (\texttt{FusedChunkEvaluator}) on a disjoint 29-bank Judge batch (1 item/bank, exact $1/29$ weight) plus KL anchors, updated via centered-rank OpenAI-ES (\texttt{RankAdam}, $\sigma_{\text{ES}}=0.08, \mathrm{lr}=0.025$), and committed only if host weights moved and penalized utility improves over the parent within KL bounds (else bit-exact rollback). We also ablate expanded vertical/layer-coupled ganglia (whose 7D broadcast appends Wave-3 survival $|c_3|/\sum_w|c_w|$ and Wiener step $\eta_{\text{opt}}$): two-clutch \texttt{DualClutchGanglion} (\textbf{1,498p}, \texttt{v3.1}), quadrature-split \texttt{TriClutchGanglion} (\textbf{1,971p}, \texttt{v3.2}: rank-8 learned \texttt{cot} vs.\ rank-12 skip \texttt{snap} + 6D live batch receptors), and primal-dual \texttt{SelfBalancingTriGanglion} (\textbf{2,009p}, \texttt{v3.3}, appending an 8th Pareto-tilt broadcast channel).
+
+\subsection{Two-Tier KL Homeostasis}
+
+MeJA separates reference anchors into: (1) \textbf{Continuation Anchors (96 tokens across 4 domains, permanently locked to Step~0)}: 16 self-authored reference passages---4 STEM factual passages, 4 multi-step arithmetic CoT passages with \texttt{\#\#\#\#} answers, 4 Python algorithmic functions, and 4 general-prose/logical-discourse passages---evaluated at their 6 trailing continuation tokens ($16 \times 6 = 96$ positions) under hard ceiling \texttt{outer\_kl\_max = 0.040}, simultaneously shielding prose fluency, code syntax, and factual/reasoning calibration; and (2) \textbf{Decision Anchors (up to 96 answer-onset tokens, rolling proximal window)}: up to 24 pinned holdout prompts evaluated at their first 4 response positions ($24 \times 4 = 96$ positions), advancing gently on accepted chunks (\texttt{dec\_anchor\_ema = 0.035}, $\sim$230-step window) plus a $0.35$ milestone ratchet every 1,000 steps upon validation improvement. Integral control $\lambda_{\text{KL}} \leftarrow \operatorname{clip}(\lambda_{\text{KL}}\exp(0.08(\mathrm{KL}-\tau_{\text{KL}})/\tau_{\text{KL}}), 0.05, 2.50)$ ($\tau_{\text{KL}}=0.020$, proximal step cap \texttt{kl\_max = 0.030}) self-regulates step size indefinitely with \textbf{zero cosine cooldown}, paired with a Step-256 five-slice Canary guard.
+
+\section{Experimental Setup, Elite Streams, and System Cost}
+
+All runs initialize from \texttt{openbmb/MiniCPM5-1B-Base} ($24$ layers, $d=1536$, 168 matrices, commit \texttt{777abd79}) and evaluate every 1,000 steps under the SHA-256-verified \textbf{Unified V15 suite} ($38{,}692$ scored benchmark items plus $252{,}303$ WikiText-103 tokens): \texttt{Ext7} (ARC-E $N=2{,}376$, ARC-C $1{,}172$, OBQA $500$, HellaSwag $10{,}042$, WinoGrande $1{,}267$, BoolQ $3{,}270$, 57-subject MMLU $14{,}042$), plus LAMBADA ($5{,}153$), BLiMP ($670$), and 4-shot GSM8K ($200$) forming \texttt{Avg10} (normalized \texttt{ARC-E\_norm} consistent with \texttt{Ext7}), and \textbf{WikiText-103 Perplexity}. Baselines are untouched \textbf{Base}, official \textbf{\texttt{MiniCPM5-1B-Instruct}} (\texttt{ac83f813}; included as an external alignment-tax reference checkpoint trained via full backpropagation SFT/RL on proprietary instruction mixtures rather than a matched-corpus optimizer baseline), and two seeds of parent \textbf{\texttt{FJPT Full}} (3,000 steps).
+
+\textbf{Resolving Small-Bank Exhaustion (\texttt{OMNI\_ELITE\_12K} / \texttt{20K}).} Preliminary runs on our initial pool (\texttt{06\_v292\_decisions\_original}) peaked at Step 5,000 (\texttt{GSM8K = 36.00\%}, \texttt{Avg10 = 53.88\%}, \texttt{54.14\%} raw) before regressing at Steps 6,000--7,000 because small banks recycled up to $10.9\times$ over 12,000 steps (\texttt{gsm}: 5,342 items = $1.0\times$ at Step 5,000; Figure~\ref{fig:ablations}c). After exact-match and $3{,}062{,}532$-13-gram decontamination against all 33 evaluation splits, English filtering, canonical \texttt{BOS=0} formatting, and calibrated rubric scoring (\texttt{gemini-decision-1}) over $615{,}781$ candidates, we built two near-single-pass streams (\texttt{STREAM\_AUDIT.json}): \textbf{\texttt{OMNI\_ELITE\_12K}} ($298{,}822$ items + $348$ holdouts; \textbf{mean $0.96$ epochs} across 29 banks at 12k steps, 25/29 banks $<1.0$ epoch and max $1.15\times$ on \texttt{arc}, vs.\ up to $10.9\times$ previously; exact 1:1 \texttt{BoolQ} balance) and its strict superset \textbf{\texttt{OMNI\_ELITE\_20K}} ($477{,}187$ items + $348$ holdouts; mean $1.01$ epochs at 20k steps, max $1.27\times$ on \texttt{orca}; $94.12\%$ unseen draws across Steps 12,001--20,000, including $99.9\%$ unseen \texttt{gsm} and $100.0\%$ unseen \texttt{boolq}).
+
+\textbf{Forward-Pass Budget and Measured Hardware Profile.} Table~\ref{tab:cost} reports per-step forward budgets and measured GPU memory/throughput on \texttt{MiniCPM5-1B-Base}. Each SOMA step executes $1$ propose forward ($B=12$), $1$ verify baseline forward ($B=12$), and $8$ antithetic wave-trial batch-$B$ equivalents ($4$ waves $\times \pm\alpha$, fused into $2$ calls of $4B=48$ sequences at \texttt{{-}{-}wave-batch 4}), totaling $10$ batch-$B$ forward equivalents ($4$ kernel launches). Over an 8-step chunk, \texttt{FusedFactorBank} (\texttt{$\sim$2.9--3.0~GiB} GPU factor cache) screens all $2P$ ES candidates via single-\texttt{addmm} weight replay and packed Judge+Anchor evaluation passes ($20$ passes/chunk $= +2.5$/step at $P=8$; measured $27.7$--$28.0$ passes/chunk $= +3.5$/step at $P=12$) with \textbf{zero duplicate SOMA re-rollouts} and \textbf{12.50--12.55~GB ($11.64$--$11.69$~GiB)} peak reserved VRAM on a single 24~GB consumer RTX~3090 (or $\sim$8--9~GB with disk-\texttt{mmap} FP32 masters, which reduce parent FJPT to $4.89$~GB, while avoiding both the autograd activation graph and inference-time adapter overhead of LoRA SFT).
+
+\begin{table}[t]
+  \centering
+  \caption{Per-step computation and GPU memory/throughput on \texttt{MiniCPM5-1B-Base} ($B=12$, seq $\le 384$; MeJA measured with \texttt{{-}{-}in-memory-master {-}{-}wave-batch 4}, whereas disk \texttt{mmap} masters reduce FJPT peak VRAM to $4.89$~GB).}
+  \label{tab:cost}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{Paradigm / Configuration} & \textbf{\texttt{.backward()} / Graph} & \textbf{Batch-$B$ Fwds / Step} & \textbf{ES Eval Passes / Step} & \textbf{Peak Reserved VRAM} & \textbf{Step Time (GPU)} \\
+    \midrule
+    Backprop Full AdamW SFT & Yes (full activation graph) & $1\text{ fwd} + 1\text{ bwd}$ & $0$ & $\sim 18$--$24+$~GB (FP32 master + Adam + acts) & --- \\
+    Backprop LoRA SFT~\cite{hu2022lora} & Yes (backbone bwd + adapter) & $1\text{ fwd} + 1\text{ bwd}$ & $0$ & $\sim 6$--$12$~GB (seq/ckpt-dep.; leaves adapter) & --- \\
+    Scalar ZO (MeZO~\cite{malladi2023mezo}) & No & $2$ & $0$ & $\sim 2.4$~GB (BF16 inference) & --- \\
+    Parent FJPT Full~\cite{maeda2026fjpt} & No & $10$ ($4$ fused calls) & $0$ & $8.75$~GB ($4.89$~GB \texttt{mmap}) & $1.67$~s (A100) / $3.22$~s (\texttt{mmap}) \\
+    \textbf{MeJA v2.9.2 (\texttt{440p}, $P=8$)} & \textbf{No} & $10$ ($4$ fused calls) & $+2.5$ ($20$ / 8-step chunk) & $\mathbf{\le 12.5}$~\textbf{GB} (in-memory) & $\sim 3.9$~s (RTX 3090) \\
+    \textbf{MeJA v3.2 / v3.3 (\texttt{1,971--2,009p}, $P=12$)} & \textbf{No} & $10$ ($4$ fused calls) & $+3.5$ ($27.8$ / 8-step chunk) & $\mathbf{12.50\text{--}12.55}$~\textbf{GB} ($11.69$~GiB) & $4.57$--$4.60$~s (RTX 3090) \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\section{Results and Analysis}
+
+\subsection{Main Comparison and 20,000-Step Collapse-Free Scaling}
+
+Table~\ref{tab:main} and Figure~\ref{fig:scaling} present full 11-benchmark comparisons and 20,000-step trajectories.
+
+\begin{table}[t]
+  \centering
+  \setlength{\tabcolsep}{3.4pt}
+  \caption{Unified V15 11-benchmark comparison on \texttt{MiniCPM5-1B} (\texttt{ARC-E\_norm} primary; corresponding \texttt{Avg10\_raw} values are Base $52.99$, Instruct $52.56$, FJPT $52.71/52.67$, \texttt{v2.9.2@5k} $\mathbf{54.14}$, \texttt{v2.9.2@12k} $54.11$, \texttt{v3.2@11k} $53.66$, \texttt{v3.3@20k} $53.32$; full 81-checkpoint raw/norm ledger in the repository archive).}
+  \label{tab:main}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lrrccccccccccccc}
+    \toprule
+    \textbf{Model / Configuration} & \textbf{Steps} & \textbf{Ganglion} & \textbf{Avg10 $\uparrow$} & \textbf{Ext7 $\uparrow$} & \textbf{GSM8K} & \textbf{MMLU} & \textbf{BoolQ} & \textbf{ARC-E} & \textbf{ARC-C} & \textbf{OBQA} & \textbf{Hella} & \textbf{Wino} & \textbf{LAMB} & \textbf{BLiMP} & \textbf{WT103 $\downarrow$} \\
+    \midrule
+    Pretrained Base (Step 0) & 0 & --- & 52.65 & 51.52 & 30.50 & 39.15 & 68.90 & 66.46 & 36.86 & 33.60 & \textbf{56.86} & 58.80 & 55.33 & 80.00 & \textbf{14.02} \\
+    Official Instruct (Backprop SFT/RL) & --- & --- & 52.22 & 52.19 & \textbf{43.00} & \textbf{53.17} & \textbf{72.45} & 63.21 & 38.14 & 33.40 & 48.77 & 56.20 & 36.95 & 76.87 & 24.08 \\
+    Parent FJPT Full (Seed 1) & 3k & None & 52.54 & 51.79 & 27.00 & 40.97 & 66.05 & 68.35 & 38.31 & 34.00 & 56.20 & 58.64 & 56.06 & 79.85 & 14.88 \\
+    Parent FJPT Full (Seed 2) & 3k & None & 52.33 & 51.98 & 24.50 & 41.37 & 68.81 & 67.38 & 38.31 & 33.40 & 56.02 & 58.56 & 55.44 & 79.55 & 14.72 \\
+    \midrule
+    MeJA v2.9.2 (Orig Pool @5k) & 5k & 440p & 53.88 & 52.23 & \textbf{36.00} & 41.29 & 68.01 & 69.02 & 37.71 & 34.40 & 56.84 & 58.33 & 57.62 & 79.55 & 14.11 \\
+    MeJA v2.9.2 (Clean-12k @11k) & 11k & 440p & 53.69 & 52.23 & 32.50 & 40.71 & 69.21 & 68.22 & 37.80 & 34.00 & 56.68 & 58.96 & 58.04 & 80.75 & 14.15 \\
+    \textbf{MeJA v2.9.2 (Clean-12k @12k)} & 12k & \textbf{440p} & \textbf{53.90} & 52.15 & 34.50 & \textbf{41.16} & 68.99 & 68.48 & 37.37 & 33.80 & 56.68 & 58.56 & 58.57 & 80.90 & 14.17 \\
+    \textbf{MeJA v3.2 (Clean-12k @11k)} & 11k & 1,971p & 53.55 & \textbf{52.57} & 27.50 & 39.92 & 69.39 & 69.78 & \textbf{38.48} & 34.80 & 56.26 & \textbf{59.35} & 58.70 & \textbf{81.34} & 14.21 \\
+    MeJA v3.2 (Clean-12k @12k) & 12k & 1,971p & 53.37 & 52.37 & 27.00 & 39.78 & 69.33 & 69.95 & 37.88 & 34.00 & 56.36 & 59.27 & 58.92 & 81.19 & 14.24 \\
+    MeJA v3.3 (Clean-20k @19k) & 19k & 2,009p & 53.41 & 52.29 & 28.50 & 38.62 & \textbf{69.54} & 70.12 & 38.40 & 34.60 & 56.14 & 58.64 & 59.25 & 80.30 & 14.30 \\
+    \textbf{MeJA v3.3 (Clean-20k @20k)} & 20k & 2,009p & 53.29 & 52.14 & 28.50 & 38.29 & \textbf{69.54} & \textbf{70.16} & 37.71 & \textbf{35.00} & 56.11 & 58.17 & \textbf{59.42} & 80.00 & 14.31 \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_20k_scaling_trajectories.pdf}
+  \caption{\textbf{Breaking the 3,000-step wall: 0 $\rightarrow$ 20,000-step scaling trajectories.} While parent FJPT and static-KL \texttt{v2.7} stall or degrade by 3,000 steps, MeJA sustains collapse-free scaling through 12,000--20,000 steps---with near-monotonic gains on \texttt{ARC-Easy} ($70.16\%$) and \texttt{LAMBADA} ($59.42\%$)---while holding WikiText-103 perplexity below $14.32$.}
+  \label{fig:scaling}
+\end{figure}
+
+Three primary findings emerge: (1) \textbf{Zero-Alignment-Tax Reversal Over Official Instruct}: \texttt{MeJA v2.9.2} (\texttt{440p}, 12k steps) keeps WikiText-103 perplexity at \texttt{14.17} ($+1.1\%$ relative change vs.\ \texttt{24.08} for \texttt{Instruct}) while lifting \texttt{Avg10} to \textbf{53.90\%} ($+1.25$~pt over Base, $+1.68$~pt over \texttt{Instruct}), beating \texttt{Instruct} on 7 of 11 benchmarks while simultaneously improving GSM8K ($30.50\% \rightarrow 34.50\%$) and MMLU ($39.15\% \rightarrow 41.16\%$), and beating \texttt{Instruct} on \emph{both} \texttt{Ext7} and \texttt{Avg10} simultaneously at Step 11,000. (2) \textbf{20,000-Step Collapse-Free Scaling and Multi-Clutch Trade-Offs}: Running $6.7\times$ beyond FJPT's breakdown horizon with zero cosine cooldown, \texttt{v3.3} sustains near-monotonic gains on \textbf{ARC-Easy = 70.16\%} ($+3.70$~pt vs.\ Base, $+6.95$~pt vs.\ \texttt{Instruct}), \textbf{LAMBADA = 59.42\%} ($+4.09$~pt vs.\ Base, $+22.47$~pt vs.\ \texttt{Instruct}), and \textbf{OBQA = 35.00\%} at Step 20,000 with healthy \texttt{WT103 PPL = 14.31} and \texttt{BoolQ} Yes-rate $0.622$, though its conservative primal-dual cannibalization hinges and 3-clutch degree-of-freedom splitting leave \texttt{MMLU} ($38.29\%$, $-0.86$~pt vs.\ Base) and \texttt{GSM8K} ($28.50\%$, $-2.00$~pt) slightly below Base. (3) \textbf{Deep Multi-Layer Pullback Specialization}: Emphasizing learned residual-anchor pullbacks (\texttt{cot}) in \texttt{v3.2} achieves peak \textbf{\texttt{Ext7 = 52.57\%}}, \textbf{\texttt{ARC-Challenge = 38.48\%}} (above \texttt{Instruct}), and \textbf{\texttt{BLiMP = 81.34\%}}.
+
+\textbf{Statistical Precision Across Evaluation Splits.} Conservative unpaired binomial standard errors $\mathrm{SE}_k = \sqrt{\hat{p}_k(1-\hat{p}_k)/N_k}$ (which strictly upper-bound paired standard errors under positive pre/post item correlation) confirm high per-benchmark precision on MMLU ($N=14{,}042$, $\mathrm{SE}=0.42$~pt; $+2.01$~pt in \texttt{v2.9.2}), HellaSwag ($N=10{,}042$, $\mathrm{SE}=0.49$~pt), LAMBADA ($N=5{,}153$, $\mathrm{SE}=0.69$~pt; $+3.24$ to $+4.09$~pt), BoolQ ($N=3{,}270$, $\mathrm{SE}=0.81$~pt), and ARC-Easy ($N=2{,}376$, $\mathrm{SE}=0.95$~pt; $+2.02$ to $+3.70$~pt), yielding unpaired $\mathrm{SE}(\text{Ext7}) \approx 0.46$~pt (\texttt{v3.2 @11k}'s $+1.05$~pt lift $= +2.28\,\mathrm{SE}$) and $\mathrm{SE}(\text{Avg10}) \approx 0.49$~pt. By contrast, 4-shot generative GSM8K uses a fixed $N=200$ subset ($0.50$~pt/item, $\mathrm{SE}=3.36$~pt), accounting for $46.2\%$ of \texttt{Avg10}'s unpaired binomial variance; because 12k/20k runs are single-seed trajectories, Table~\ref{tab:main} reports both penultimate (\texttt{@11k/\allowbreak @19k}) and terminal (\texttt{@12k/\allowbreak @20k}) milestones side by side.
+
+\subsection{Causal Ablations and Negative Results}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_ablations_and_failure_modes.pdf}
+  \caption{\textbf{Controlled ablations and negative results.} (a) Coupling/KL progression from asynchronous collapse (\texttt{Proto-A/C}) and static-KL freeze (\texttt{v2.7}) to co-evolved MeJA; $4\times 4$ Fisher-Gram NNQP (\texttt{v3.0}) overfits online noise. (b) Ganglion capacity trade-off: minimal \texttt{440p} maximizes all-task harmony (\texttt{Avg10}), whereas unguarded 2-clutch \texttt{1,498p} shortcut-hacks quiz NLL at CoT's expense. (c) Eliminating post-5k bank-exhaustion rollover and fixing the \texttt{BOS=1} tokenization bug.}
+  \label{fig:ablations}
+\end{figure}
+
+Figure~\ref{fig:ablations} isolates each design decision: (i) \textbf{Why 440p Is the Evolutionary SNR Sweet Spot}: Because \texttt{v2.9.2} (\texttt{440p}) and \texttt{v3.1/v3.2/v3.3} (\texttt{1,498--2,009p}) run on the \emph{identical} two-tier KL + DC-orthogonalized intra-block pullback substrate, their divergence isolates pure ganglion policy effects. Under $N_{\text{pop}}=16\text{--}24$ ES candidates, $\mathrm{SNR} \propto \sqrt{N_{\text{pop}}/D_\phi}$: expanding to unguarded 2-clutch \texttt{1,498p} (\texttt{v3.1}) let ES shortcut-hack the direct descent clutch (\texttt{g\_desc $\rightarrow$ 1.43}) for 1-token quiz NLL while eroding CoT memory (\texttt{GSM8K $\rightarrow$ 28.0\%}). While \texttt{v3.2} (\texttt{1,971p}) maximized \texttt{Ext7} ($52.57\%$) and \texttt{v3.3} (\texttt{2,009p}) stabilized 20k-step completion/science climbing, minimal \texttt{440p} (\texttt{v2.9.2}) achieved the best joint MMLU/GSM8K/fluency balance without inter-clutch competition; $4\times 4$ Fisher-Gram NNQP (\texttt{v3.0}) likewise underperformed a clean $c_3 \ge 0$ clamp. (ii) \textbf{Near-Single-Pass Stream and \texttt{BOS=1} Fix}: Switching to \texttt{OMNI\_ELITE\_12K} (mean $0.96$ epochs) eliminated the post-5k GSM8K rollover into a steady late climb to $34.50\%$, while restoring canonical \texttt{BOS=0 (<s>)} from an early bare-\texttt{tokenizer.json} \texttt{BOS=1 (</s>)} bug immediately cured monotonic GSM8K generation decay ($31.0\% \rightarrow 28.0\%$).
+
+\subsection{Token-Budget Distribution and Structural Boundary of Response Pullback}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_token_budget_and_boundary.pdf}
+  \caption{\textbf{Target-token budget and structural boundary.} (a) Of $22.64\text{M}$ scored target tokens in \texttt{OMNI\_ELITE\_12K}, prose ($54.73\%$) and math/logic CoT ($35.10\%$) comprise $89.83\%$, whereas 1-token science MCQA ($0.55\%$) and \texttt{BoolQ} ($0.047\%$) receive just $0.60\%$. (b) Across 20,000 steps, completion/science tasks climb steadily while \texttt{BoolQ} and \texttt{MMLU} plateau because response-boundary pullback ($t \ge c-1$) leaves prompt-span ($0 \le s < c-1$) MLP representations untouched.}
+  \label{fig:boundary}
+\end{figure}
+
+In \texttt{OMNI\_ELITE\_12K} ($55.35\text{M}$ total / $22.64\text{M}$ target tokens; Figure~\ref{fig:boundary}a), general prose ($54.73\%$) and math/logic CoT ($35.10\%$) constitute \textbf{89.83\%} of target tokens (plus $9.58\%$ unmeasured code/tool JSON), explaining strong LAMBADA, WinoGrande, BLiMP, and GSM8K gains and providing natural-language restoring force against KL drift, whereas science MCQA ($0.55\%$; \texttt{mmlu} $0.047\%$) and \texttt{boolq} ($0.047\%$) total just \textbf{0.60\%}. Nevertheless, \textbf{BoolQ ($68.90\% \rightarrow 69.54\text{--}69.73\%$) and clean-stream MMLU ($38.3\text{--}41.3\%$) plateau across 20,000 steps and all ganglion sizes} (Figure~\ref{fig:boundary}b). Because MeJA injects output-head cotangents exclusively at response positions ($t \ge c - 1$), prompt-span ($0 \le s < c - 1$) MLP pullback gradients are identically zero across all layers and prompt attention Key/Value weights are attenuated ($0.25\times$), leaving passage evidence extraction and option-symbol binding (\texttt{A}--\texttt{D}) untouched. \textbf{Extending selective credit assignment to prompt context representations without full-sequence backpropagation is under active investigation in our ongoing follow-up work.}
+
+\section{Discussion, Limitations, and Conclusion}
+
+MeJA demonstrates two practical capabilities for post-training: (1) \textbf{non-destructive continual adaptation inside inference-only runtimes} using plain BFloat16 \texttt{inference\_mode} forwards ($12.55$~GB peak reserved VRAM on a single 24~GB GPU) with zero \texttt{.backward()}, zero forward-AD kernels, and zero inference adapter overhead; and (2) \textbf{zero-gradient-communication distributed scaling}, where parallel inference nodes can evaluate candidate chunk rollouts independently while exchanging only scalar utilities (bytes) and the shared ganglion vector $\phi$ (kilobytes)---unlocking natural co-scaling of $D_\phi$ with population size $N_{\text{pop}}$ via $\mathrm{SNR} \propto \sqrt{N_{\text{pop}}/D_\phi}$. Key limitations of the present study define our next milestones: (i) response-only pullback ($t \ge c-1$) caps passage-reading and multi-choice symbol-binding gains (under active investigation), (ii) our 12k--20k runs use a single random seed and a 200-question 4-shot GSM8K subset ($\mathrm{SE}=3.36$~pt), motivating multi-seed full-split interval estimation with saved per-item predictions for paired McNemar/bootstrap tests, (iii) running a 12,000-step fixed-identity-gear ($g_m \equiv 1.0$, \texttt{0p}, ES-disabled) substrate ablation alongside matched-corpus KL-regularized LoRA SFT and MeZO/LOZO directly on \texttt{OMNI\_ELITE\_12K}, and (iv) scaling long-horizon evaluation to larger \texttt{4B--9B+} dense and hybrid sequence-mixing backbones.
+
+In summary, co-evolving persistent online Jacobian metabolism with a \textbf{440-parameter ($\approx$1.8~KB)} decentralized \texttt{CentipedeGanglion}, all-wave input-mean orthogonalization, and two-tier KL homeostasis overcomes the 3,000-step forward-only wall on \texttt{MiniCPM5-1B-Base}, preserving WikiText-103 perplexity ($14.17$--$14.31$), surpassing official backpropagation \texttt{Instruct} on both \texttt{Avg10} ($53.90\%$) and \texttt{Ext7} ($52.57\%$), and sustaining collapse-free growth through 20,000 continuous steps (\texttt{ARC-Easy = 70.16\%}, \texttt{LAMBADA = 59.42\%}).
+
+\begin{thebibliography}{99}
+\small\raggedright
+\bibitem{caillon2026grape} P.~Caillon, E.~Fagnou, B.~Delattre, and A.~Allauzen. \emph{Scaling Direct Feedback Learning with Jacobian Alignment Guarantees (GrAPE)}. In \emph{ICLR}, 2026.
+\bibitem{chen2025lozo} Y.~Chen, Y.~Zhang, L.~Cao, K.~Yuan, and Z.~Wen. \emph{Enhancing Zeroth-Order Fine-Tuning for Language Models with Low-Rank Structures (LOZO)}. In \emph{ICLR}, 2025.
+\bibitem{fang2026lozoplus} J.~Fang, C.~Jin, T.~Man, Y.~Chang, and B.~Gu. \emph{LOZO+: Provably Efficient Zeroth-Order Fine-Tuning via Greedy Low-Rank Subspace Selection}. In \emph{ICML}, 2026.
+\bibitem{hinton2022ff} G.~Hinton. \emph{The Forward-Forward Algorithm: Some Preliminary Investigations}. \emph{arXiv preprint arXiv:2212.13345}, 2022.
+\bibitem{hu2022lora} E.~J.~Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen. \emph{LoRA: Low-Rank Adaptation of Large Language Models}. In \emph{ICLR}, 2022.
+\bibitem{kirk2024rlhf} R.~Kirk, I.~Mediratta, C.~Nalmpantis, J.~Luketina, E.~Hambro, E.~Grefenstette, and R.~Raileanu. \emph{Understanding the Effects of RLHF on LLM Generalisation and Diversity}. In \emph{ICLR}, 2024.
+\bibitem{lillicrap2016fa} T.~P.~Lillicrap, D.~Cownden, D.~B.~Tweed, and C.~J.~Akerman. \emph{Random Synaptic Feedback Weights Support Error Backpropagation for Deep Learning}. \emph{Nature Communications}, 7:13276, 2016.
+\bibitem{lin2026agzo} W.~Lin, Y.~Jiang, Q.~Song, Q.~Xiang, and H.~Xu. \emph{AGZO: Activation-Guided Zeroth-Order Optimization for LLM Fine-Tuning}. In \emph{ICML}, 2026.
+\bibitem{maeda2026dwc} Y.~Maeda. \emph{Decentralized Weight Control (DWC-v2.1): Backpropagation-Free, Layer-Local Jacobian Control of Frozen LLMs with Zero-Shot Cross-Architecture Transfer}. Zenodo, DOI: \texttt{10.5281/zenodo.24789757}, 2026.
+\bibitem{maeda2026fjpt} Y.~Maeda. \emph{Forward-Only Post-Training of Large Language Models via Online Jacobian Estimation (FJPT)}. Zenodo, DOI: \texttt{10.5281/zenodo.24811498} (\texttt{https://github.com/AwakeningOS/fjpt}), 2026.
+\bibitem{malladi2023mezo} S.~Malladi, T.~Gao, E.~Nichani, A.~Damian, J.~D.~Lee, D.~Chen, and S.~Arora. \emph{Fine-Tuning Language Models with Just Forward Passes}. In \emph{NeurIPS}, 2023.
+\bibitem{nesterov2017zo} Y.~Nesterov and V.~Spokoiny. \emph{Random Gradient-Free Minimization of Convex Functions}. \emph{Found.\ Comput.\ Math.}, 17(2):527--566, 2017.
+\bibitem{nokland2016dfa} A.~N\o{}kland. \emph{Direct Feedback Alignment Provides Learning in Deep Neural Networks}. In \emph{NeurIPS}, 2016.
+\bibitem{ouyang2022instructgpt} L.~Ouyang et al. \emph{Training Language Models to Follow Instructions with Human Feedback}. In \emph{NeurIPS}, 2022.
+\bibitem{spall1992spsa} J.~C.~Spall. \emph{Multivariate Stochastic Approximation Using a Simultaneous Perturbation Gradient Approximation}. \emph{IEEE Trans.\ Autom.\ Control}, 37(3):332--341, 1992.
+\bibitem{yu2025subzero} Z.~Yu, P.~Zhou, S.~Wang, J.~Li, M.~Tian, and H.~Huang. \emph{Zeroth-Order Fine-Tuning of LLMs in Random Subspaces (SubZero)}. In \emph{ICCV}, 2025.
+\bibitem{zhao2024galore} J.~Zhao, Z.~Zhang, B.~Chen, Z.~Wang, A.~Anandkumar, and Y.~Tian. \emph{GaLore: Memory-Efficient LLM Training by Gradient Low-Rank Projection}. In \emph{ICML}, 2024.
+\end{thebibliography}
+
+\end{document}

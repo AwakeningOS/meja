@@ -1,0 +1,180 @@
+{
+  "step": 3000,
+  "contract": {
+    "version": 1,
+    "sources": {
+      "__init__.py": "9f6652a16046fcb3f0479073bb40f408cb53f94474de7b3a1f1f41a75d9644f9",
+      "benchmark_data.py": "27b640a04c5d5ee35f91b0aa8bc9d856c4616038b34f96d965fdf4e0368c34b9",
+      "scoring.py": "322c72826b6819075685d518d9d47f27787ac6c8edd3a9f7f80a8d3f6e5b669a",
+      "blimp_fixed_670.jsonl": "d9dd45624db1dccde019ca3845a1d4a9aee2b4dd123ce71823e371867d43b567"
+    },
+    "data_sha256": "873833dfd5bdfbb50e56b79477cfc7370ee7d567b663e0f14d9784828b83438a",
+    "counts": {
+      "arc_easy": 2376,
+      "arc_challenge": 1172,
+      "openbookqa": 500,
+      "hellaswag": 10042,
+      "winogrande": 1267,
+      "boolq": 3270,
+      "mmlu": 14042,
+      "lambada": 5153,
+      "blimp": 670,
+      "wikitext103": 1147070,
+      "gsm8k": 200
+    },
+    "dtype": "bf16",
+    "prompts": "uniform raw completion; MC 0-shot; GSM8K fixed 4-shot",
+    "max_tokens": 4096,
+    "gsm8k_n": 200,
+    "gsm_batch_size": 16,
+    "gsm_max_new_tokens": 220,
+    "wikitext_window": 1024,
+    "wikitext_stride": 512,
+    "wikitext_batch_size": 4,
+    "logit_chunk": 256,
+    "versions": {
+      "torch": "2.14.1+cu130",
+      "numpy": "2.4.6",
+      "transformers": "5.23.0"
+    }
+  },
+  "identity": {
+    "repo": "openbmb/MiniCPM5-1B-Base",
+    "commit": "777abd79fbb0d0d60c7c7b6d69d3f2c904b2f987",
+    "model_type": "llama",
+    "files": {
+      "chat_template.jinja": "865063bd21a7fa5bc5921afb979bcd7ae6926229e7eed7235a8bf97040e6573c",
+      "config.json": "f6a54013efd621f26dbe94f7258445bfbf587cd323b5f6f2411d22dcecc4ef7d",
+      "generation_config.json": "a418639700a3026691aaa8c4ee4a38a83f380c6d24164a8fdd60a29af80b4fcd",
+      "model-00000-of-00001.safetensors": "bcf629379a6f5f5e18e9ec637a0e054de7f14e311a66b3d9b0932d06ec487f0e",
+      "model.safetensors.index.json": "1b2eaa65742b9cadec7a95d65d8533208d6294b1952ee3450af30b6aa4b3f298",
+      "special_tokens_map.json": "82d96d7a9e6ced037f12394b7ea6a5b02e6ca87e0d11edaa8d60d9be857ce7db",
+      "tokenizer.json": "3e065a558a034185fe299917b398685c1facd0169a9eea1e629eb30c171fed81",
+      "tokenizer_config.json": "094efb3cf1ff412284cc5945fc99dff58673a912760d04483a04aa1c716f66fd"
+    },
+    "label": "FJPT (full) @3000",
+    "ablation": "full",
+    "step": 3000,
+    "checkpoint_id": "049cccbd87e59ea675e809cc36f6bc8ce67f312ad5e9edbb01f62cf664c94cb7"
+  },
+  "benchmarks": {
+    "arc_easy": {
+      "acc": 0.70707,
+      "acc_norm": 0.67382,
+      "correct_raw": 1680,
+      "correct_norm": 1601,
+      "total": 2376
+    },
+    "arc_challenge": {
+      "acc": 0.35495,
+      "acc_norm": 0.38311,
+      "correct_raw": 416,
+      "correct_norm": 449,
+      "total": 1172
+    },
+    "openbookqa": {
+      "acc": 0.234,
+      "acc_norm": 0.334,
+      "correct_raw": 117,
+      "correct_norm": 167,
+      "total": 500
+    },
+    "hellaswag": {
+      "acc": 0.42601,
+      "acc_norm": 0.56015,
+      "correct_raw": 4278,
+      "correct_norm": 5625,
+      "total": 10042
+    },
+    "winogrande": {
+      "acc": 0.58564,
+      "correct": 742,
+      "total": 1267
+    },
+    "boolq": {
+      "acc": 0.68807,
+      "correct": 2250,
+      "total": 3270,
+      "pred_yes_rate": 0.77523,
+      "yes_acc": 0.8726,
+      "yes_correct": 1774,
+      "yes_total": 2033,
+      "no_acc": 0.3848,
+      "no_correct": 476,
+      "no_total": 1237,
+      "balanced_acc": 0.6287
+    },
+    "mmlu": {
+      "acc": 0.41369,
+      "correct": 5809,
+      "total": 14042,
+      "categories": {
+        "Humanities": {
+          "acc": 0.39532,
+          "correct": 1860,
+          "total": 4705
+        },
+        "Other": {
+          "acc": 0.45867,
+          "correct": 1487,
+          "total": 3242
+        },
+        "STEM": {
+          "acc": 0.35918,
+          "correct": 1084,
+          "total": 3018
+        },
+        "Social_Sciences": {
+          "acc": 0.44784,
+          "correct": 1378,
+          "total": 3077
+        }
+      }
+    },
+    "lambada": {
+      "acc": 0.55443,
+      "correct": 2857,
+      "total": 5153,
+      "word_nll": 2.17523,
+      "word_ppl": 8.8042
+    },
+    "blimp": {
+      "acc": 0.79552,
+      "correct": 533,
+      "total": 670
+    },
+    "wikitext103": {
+      "nll": 2.68952,
+      "ppl": 14.7246,
+      "tokens": 252303
+    },
+    "gsm8k": {
+      "acc": 0.245,
+      "correct": 49,
+      "total": 200,
+      "diagnostics": {
+        "stopped_on_blank_line": 187,
+        "stopped_on_question": 0,
+        "hit_max_new_tokens": 13,
+        "has_hash_marker": 187,
+        "fallback_last_num_used": 44,
+        "no_number_extracted": 0,
+        "on_incorrect": {
+          "stopped_on_blank_line": 138,
+          "stopped_on_question": 0,
+          "hit_max_new_tokens": 13,
+          "has_hash_marker": 138,
+          "fallback_last_num_used": 32,
+          "no_number_extracted": 0
+        }
+      },
+      "generation_dump": {
+        "file": "gsm8k_v15_003000.jsonl",
+        "rows": 200,
+        "sha256": "f8a39597b380fa0cb1489acf19be6bececeb25d19b90faca68eb6f150f37b7ec"
+      }
+    }
+  },
+  "external7_avg": 0.5197828571428571,
+  "eval_seconds": 279.8113599569988
+}

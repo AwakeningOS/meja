@@ -1,0 +1,18 @@
+{
+  "model": "openbmb/MiniCPM5-1B-Base",
+  "revision": "777abd79fbb0d0d60c7c7b6d69d3f2c904b2f987",
+  "seed": 20261129,
+  "filter_dim": 16,
+  "fb_dim": 128,
+  "waves": 4,
+  "wave_batch": 4,
+  "amplitude": 0.0025,
+  "context": 0.25,
+  "action": 0.35,
+  "batch": 12,
+  "lm_chunk": 128,
+  "eval_every": 0,
+  "eval_examples": 64,
+  "generation_tokens": 192,
+  "max_step_multiple": 2.0
+}

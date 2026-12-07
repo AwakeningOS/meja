@@ -1,0 +1,8 @@
+{
+  "boolq_acc": 0.68164,
+  "boolq_pred_yes_rate": 0.75977,
+  "mmlu_acc": 0.40391,
+  "lambada_acc": 0.54883,
+  "arc_easy_acc_norm": 0.66016,
+  "wt_ppl": 12.3049
+}

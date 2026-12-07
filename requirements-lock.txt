@@ -1,0 +1,4 @@
+# Exact package versions recorded in results/v15_evals/*/RUN_CONTRACT.json
+torch==2.14.1+cu130
+transformers==5.24.0
+numpy==2.4.6
