@@ -1,9 +1,11 @@
 # Metameric Jacobian Co-Evolution (MeJA)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24991661.svg)](https://doi.org/10.5281/zenodo.24991661)
+
 **Non-Destructive Long-Horizon Forward-Only Post-Training of Large Language Models via Tiny Decentralized Ganglia**
 
 **Author**: Yusuke Maeda (AwakeningOS)  
-**GitHub**: [AwakeningOS/meja](https://github.com/AwakeningOS/meja) · **Hugging Face**: [AwakeningOS/meja](https://huggingface.co/AwakeningOS/meja)
+**Paper (alphaXiv)**: [2612.metameric-jacobian-co-evolution-meja](https://www.alphaxiv.org/abs/2612.metameric-jacobian-co-evolution-meja) · **Permanent DOI (Zenodo)**: [10.5281/zenodo.24991661](https://doi.org/10.5281/zenodo.24991661) · **GitHub**: [AwakeningOS/meja](https://github.com/AwakeningOS/meja) · **Hugging Face**: [AwakeningOS/meja](https://huggingface.co/AwakeningOS/meja)
 
 - **English Preprint (arXiv PDF, 11 pages)**: [`paper/main.pdf`](paper/main.pdf) | **Markdown**: [`paper/paper_en.md`](paper/paper_en.md) | **LaTeX Source**: [`paper/main.tex`](paper/main.tex)
 - **Japanese Preprint (日本語論文 PDF, 10 pages)**: [`paper/draft_ja.pdf`](paper/draft_ja.pdf) | **Markdown**: [`paper/draft_ja.md`](paper/draft_ja.md)
@@ -76,6 +78,20 @@ COEV_ARCH=v2 STREAM_PRESET=clean_v29_decisions_elite12k STEPS=12000 HORIZON_STEP
 # Quadrature 3-clutch MeJA v3.2 (1,971p, 12k) or Self-Balancing v3.3 (2,009p, 20k stream):
 COEV_ARCH=v33 STREAM_PRESET=clean_v29_decisions_elite20k STEPS=20000 HORIZON_STEPS=20000 \
   EVAL_EVERY=1000 CKPT_EVERY=500 CANARY_STEP=256 bash scripts/run_colab_coev.sh
+```
+
+## Citation
+
+```bibtex
+@misc{maeda2026meja,
+  author       = {Maeda, Yusuke},
+  title        = {Metameric Jacobian Co-Evolution: Non-Destructive Long-Horizon Forward-Only Post-Training of Large Language Models via Tiny Decentralized Ganglia},
+  publisher    = {Zenodo},
+  year         = {2026},
+  doi          = {10.5281/zenodo.24991661},
+  url          = {https://doi.org/10.5281/zenodo.24991661},
+  note         = {alphaXiv: https://www.alphaxiv.org/abs/2612.metameric-jacobian-co-evolution-meja}
+}
 ```
 
 ## License

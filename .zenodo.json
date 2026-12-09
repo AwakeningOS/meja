@@ -1,14 +1,15 @@
 {
   "upload_type": "publication",
   "publication_type": "preprint",
-  "publication_date": "2026-12-07",
+  "publication_date": "2026-12-09",
   "title": "Metameric Jacobian Co-Evolution: Non-Destructive Long-Horizon Forward-Only Post-Training of Large Language Models via Tiny Decentralized Ganglia",
   "creators": [
     {
-      "name": "Maeda, Yusuke"
+      "name": "Maeda, Yusuke",
+      "affiliation": "AwakeningOS"
     }
   ],
-  "description": "<h3>Metameric Jacobian Co-Evolution (MeJA)</h3><p>This deposit provides the English and Japanese preprints together with the complete reproducibility archive (81 primary 11-benchmark evaluations across 13 experimental series, curated stream whitelists, and offline CPU verification suites) for <strong>Metameric Jacobian Adaptation (MeJA)</strong> by <strong>Yusuke Maeda</strong>. MeJA updates all internal linear projections of a pretrained causal LLM over 12,000-20,000 steps using standard BFloat16 <code>torch.inference_mode()</code> forward passes alone—zero backpropagation (<code>.backward()</code>), zero forward-mode autodiff (JVPs), and zero inference-time LoRA adapters—by co-evolving persistent online Jacobian surrogates and exact closed-form intra-block pullbacks with a weight-shared <strong>440-parameter (~1.8 KB)</strong> decentralized recurrent controller (<code>CentipedeGanglion</code>), all-wave input-mean orthogonalization, and two-tier KL homeostasis. Repository: <code>https://github.com/AwakeningOS/meja</code> (Code: <strong>Apache-2.0</strong>; Preprint PDFs: <strong>CC BY 4.0</strong>).</p>",
+  "description": "<h3>Metameric Jacobian Co-Evolution (MeJA)</h3><p>This deposit provides the English and Japanese preprints together with the complete reproducibility archive (81 primary 11-benchmark evaluations across 13 experimental series, curated stream whitelists, arXiv LaTeX sources, and offline CPU verification suites) for <strong>Metameric Jacobian Adaptation (MeJA)</strong> by <strong>Yusuke Maeda</strong>. MeJA updates all internal linear projections of a pretrained causal LLM over 12,000-20,000 steps using standard BFloat16 <code>torch.inference_mode()</code> forward passes alone—zero backpropagation (<code>.backward()</code>), zero forward-mode autodiff (JVPs), and zero inference-time LoRA adapters—by co-evolving persistent online Jacobian surrogates and exact closed-form intra-block pullbacks with a weight-shared <strong>440-parameter (~1.8 KB)</strong> decentralized recurrent controller (<code>CentipedeGanglion</code>), all-wave input-mean orthogonalization, and two-tier KL homeostasis.</p><p><strong>Links:</strong> alphaXiv: <code>https://www.alphaxiv.org/abs/2612.metameric-jacobian-co-evolution-meja</code> · GitHub: <code>https://github.com/AwakeningOS/meja</code> · Hugging Face: <code>https://huggingface.co/AwakeningOS/meja</code> (Code: <strong>Apache-2.0</strong>; Preprint PDFs: <strong>CC BY 4.0</strong>).</p>",
   "access_right": "open",
   "license": "Apache-2.0",
   "keywords": [
@@ -34,7 +35,14 @@
     },
     {
       "identifier": "https://github.com/AwakeningOS/meja",
-      "relation": "isSupplementTo",
+      "relation": "isSupplementedBy",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://huggingface.co/AwakeningOS/meja",
+      "relation": "isSupplementedBy",
+      "resource_type": "software",
       "scheme": "url"
     }
   ]
