@@ -9,41 +9,46 @@
       "affiliation": "AwakeningOS"
     }
   ],
-  "description": "<h3>Metameric Jacobian Co-Evolution (MeJA)</h3><p>This deposit provides the English and Japanese preprints together with the complete reproducibility archive (81 primary 11-benchmark evaluations across 13 experimental series, curated stream whitelists, arXiv LaTeX sources, and offline CPU verification suites) for <strong>Metameric Jacobian Adaptation (MeJA)</strong> by <strong>Yusuke Maeda</strong>. MeJA updates all internal linear projections of a pretrained causal LLM over 12,000-20,000 steps using standard BFloat16 <code>torch.inference_mode()</code> forward passes alone—zero backpropagation (<code>.backward()</code>), zero forward-mode autodiff (JVPs), and zero inference-time LoRA adapters—by co-evolving persistent online Jacobian surrogates and exact closed-form intra-block pullbacks with a weight-shared <strong>440-parameter (~1.8 KB)</strong> decentralized recurrent controller (<code>CentipedeGanglion</code>), all-wave input-mean orthogonalization, and two-tier KL homeostasis.</p><p><strong>Links:</strong> alphaXiv: <code>https://www.alphaxiv.org/abs/2612.metameric-jacobian-co-evolution-meja</code> · GitHub: <code>https://github.com/AwakeningOS/meja</code> · Hugging Face: <code>https://huggingface.co/AwakeningOS/meja</code> (Code: <strong>Apache-2.0</strong>; Preprint PDFs: <strong>CC BY 4.0</strong>).</p>",
+  "description": "<h3>Metameric Jacobian Co-Evolution: Non-Destructive Long-Horizon Forward-Only Post-Training of Large Language Models via Tiny Decentralized Ganglia</h3><p>This Zenodo deposit provides the English and Japanese preprints together with the complete reproducibility archive for <strong>MeJA (Metameric Jacobian Adaptation)</strong> by <strong>Yusuke Maeda</strong>. MeJA updates all internal linear projections of a pretrained causal LLM over 12,000-20,000 continuous steps using standard BFloat16 <code>torch.inference_mode()</code> forward passes alone—zero backpropagation (<code>.backward()</code>), zero forward-mode autodiff (JVPs), and zero inference-time LoRA adapters—by co-evolving persistent online Jacobian surrogates and exact closed-form intra-block pullbacks with a weight-shared <strong>440-parameter (~1.8 KB)</strong> decentralized recurrent controller (<code>CentipedeGanglion</code>), all-wave input-mean orthogonalization, and two-tier KL homeostasis.</p><p><strong>Links:</strong> alphaXiv: <code>https://www.alphaxiv.org/abs/2612.metameric-jacobian-co-evolution-meja</code> · GitHub: <code>https://github.com/AwakeningOS/meja</code> · Hugging Face: <code>https://huggingface.co/AwakeningOS/meja</code> (Code: <strong>Apache-2.0</strong>; Preprint PDFs: <strong>CC BY 4.0</strong>).</p><h3>Key Highlights</h3><ul><li><strong>1.8 KB (440p) Decentralized Ganglia &amp; Hybrid Local-Global Jacobian Pullback:</strong> Unifies 48 online residual-anchor Jacobian surrogates with exact closed-form intra-block transpose-Jacobian pullbacks through Causal GQA+RoPE Attention and SwiGLU MLPs across all 168 internal projections of <code>MiniCPM5-1B-Base</code>. Single-<code>addmm</code> cached factor replay (<code>FusedFactorBank</code>) screens 16-24 on-policy OpenAI-ES candidates per 8-step chunk within <code>|Delta NLL| &lt; 1e-5</code> of full nonlinear re-rollouts.</li><li><strong>All-Wave Input-Mean Orthogonalization &amp; Two-Tier KL Homeostasis:</strong> Strict right-factor orthogonalization (<code>V_m mu_hat_x = 0</code>) eliminates hidden-state anisotropy bias drift, while two-tier KL homeostasis locks 96 multi-domain continuation tokens (STEM, arithmetic CoT, Python code, and general prose) to Step 0 (<code>outer_kl_max = 0.040</code>) and tracks up to 96 decision-boundary tokens via a rolling proximal window (<code>dec_anchor_ema = 0.035</code>) with zero cosine cooldown in <strong>12.50-12.55 GB</strong> peak reserved VRAM.</li><li><strong>Zero-Alignment-Tax Reversal Over Official Instruct &amp; 20,000-Step Scaling:</strong> Across 13-gram-decontaminated, near-single-pass 29-source streams (<code>OMNI_ELITE_12K</code> / <code>20K</code>) and the 11-benchmark Unified V15 suite, MeJA holds WikiText-103 perplexity at <strong>14.17-14.31</strong> (vs. 14.02 Base and 24.08 official backprop <code>Instruct</code>), lifts <code>Avg10</code> to <strong>53.90%</strong> (+1.68 pt over <code>Instruct</code>) with the minimal 440p ganglion at 12k steps, reaches <strong>Ext7 = 52.57%</strong> with <code>TriClutchGanglion</code> (1,971p), and sustains collapse-free scaling through <strong>20,000 continuous steps</strong> (<code>ARC-Easy = 70.16%</code>, +3.70 pt; <code>LAMBADA = 59.42%</code>, +4.09 pt).</li><li><strong>Complete Negative Results &amp; Mathematical Boundary Analysis:</strong> Includes all <strong>81 primary evaluation JSONs</strong> across 13 experimental series (including asynchronous collapse, 4x4 Fisher-Gram NNQP overfitting, multi-clutch shortcut hacking, small-bank rollover, and <code>BOS=1</code> bug ablations) and proves why response-position pullback caps gains on passage reading comprehension (<code>BoolQ</code>) and 4-way symbol binding (<code>MMLU</code>).</li></ul><hr><h3>日本語概要・本研究のポイント</h3><p>本Zenodoアーカイブは、<strong>前田 裕介（Yusuke Maeda）</strong>による論文<strong>「体節ヤコビアン共進化（MeJA）：極小分散神経節による大規模言語モデルの非破壊・長期順伝播事後学習」</strong>の英語・日本語プレプリント、arXiv LaTeXソース、および全13系列・81チェックポイントの完全再現パッケージを収録しています。</p><ul><li><strong>440パラメータ（約1.8 KB）の共有体節神経節 × ハイブリッド局所ヤコビアン引き戻し:</strong> 残差恒等経路・48本のオンライン代理ヤコビアン・GQA+RoPE/SwiGLUの厳密閉形式層内転置ヤコビアン積を統合した降下波と極小神経節（<code>CentipedeGanglion</code>）を8歩チャンク単位で状態整合的に共進化させ、単一 <code>addmm</code> 因子バンク（<code>FusedFactorBank</code>）で高速審査します。</li><li><strong>全波入力平均直交化と二層KLホメオスタシス:</strong> 全4波のバッチ平均入力直交化により定数バイアス暴走を根絶し、4領域継続トークン96位置のStep-0固定保護と決定境界トークン最大96位置の移動近傍窓により、コサイン減衰なしで「3,000歩の順伝播凍結壁」を打破しました（単一24 GB GPU上でピーク予約VRAM <strong>12.55 GB</strong>）。</li><li><strong>アライメント税ゼロでの公式Instruct逆転と20,000歩連続成長:</strong> <code>MiniCPM5-1B-Base</code> において WikiText-103 PPL を <strong>14.17〜14.31</strong> に維持したまま（公式 Instruct は 24.08 へ悪化）、最小440p構成（12k歩）で10課題平均 <strong>53.90%</strong>（公式 Instruct 比 +1.68 pt）、1,971p構成で外部7課題平均 <strong>52.57%</strong>、2,009p構成で <strong>20,000ステップ崩壊なしの持続成長（ARC-Easy 70.16%、LAMBADA 59.42%）</strong>を達成しました。</li></ul>",
   "access_right": "open",
-  "license": "Apache-2.0",
+  "license": "cc-by-4.0",
+  "version": "1.0.0",
+  "language": "eng",
   "keywords": [
-    "large language models",
-    "forward-only learning",
-    "backpropagation-free post-training",
-    "online Jacobian estimation",
-    "decentralized segmental control",
-    "evolution strategies",
-    "continual learning",
-    "alignment tax"
+    "Large Language Models",
+    "Forward-Only Learning",
+    "Backpropagation-Free Post-Training",
+    "Online Jacobian Estimation",
+    "Decentralized Segmental Control",
+    "Evolution Strategies",
+    "Continual Learning",
+    "Alignment Tax",
+    "Reproducibility",
+    "大規模言語モデル",
+    "順伝播のみの学習",
+    "体節ヤコビアン共進化"
   ],
   "related_identifiers": [
     {
       "identifier": "10.5281/zenodo.24789757",
-      "relation": "isContinuationOf",
-      "scheme": "doi"
+      "relation": "continues",
+      "resource_type": "publication-preprint"
     },
     {
       "identifier": "10.5281/zenodo.24811498",
-      "relation": "isContinuationOf",
-      "scheme": "doi"
+      "relation": "continues",
+      "resource_type": "publication-preprint"
     },
     {
       "identifier": "https://github.com/AwakeningOS/meja",
       "relation": "isSupplementedBy",
-      "resource_type": "software",
-      "scheme": "url"
+      "resource_type": "software"
     },
     {
       "identifier": "https://huggingface.co/AwakeningOS/meja",
       "relation": "isSupplementedBy",
-      "resource_type": "software",
-      "scheme": "url"
+      "resource_type": "software"
     }
-  ]
+  ],
+  "notes": "Preprint manuscripts and figures (English and Japanese PDFs) are licensed under CC BY 4.0; bundled MeJA source code, stream whitelists, and verification scripts are licensed under Apache-2.0."
 }
